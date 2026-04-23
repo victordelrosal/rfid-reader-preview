@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>AICRFID · Portable Demo Reader</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📡</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #020a18;
+    --bg-grad: linear-gradient(170deg, #020a18 0%, #041028 40%, #06142e 70%, #020a18 100%);
+    --surface: rgba(8, 24, 56, 0.85);
+    --border: rgba(0, 170, 255, 0.12);
+    --border-glow: rgba(0, 170, 255, 0.3);
+    --text: #d0e0f0;
+    --text-bright: #e8f0ff;
+    --text-dim: #6888aa;
+    --neon: #00aaff;
+    --cyan: #00e5ff;
+    --gold: #ffcc00;
+    --danger: #ff4466;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    background-image: var(--bg-grad);
+    background-attachment: fixed;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  .bg-grid {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      linear-gradient(rgba(0, 170, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 170, 255, 0.04) 1px, transparent 1px);
+    background-size: 60px 60px;
+    opacity: 0.5;
+  }
+  .bg-orb {
+    position: fixed; border-radius: 50%;
+    filter: blur(100px); opacity: 0.08;
+    pointer-events: none; z-index: 0;
+    animation: orbDrift 24s ease-in-out infinite;
+  }
+  .bg-orb.a { width: 500px; height: 500px; background: var(--neon); top: -100px; left: -100px; }
+  .bg-orb.b { width: 600px; height: 600px; background: var(--gold); bottom: -200px; right: -150px; animation-delay: -8s; }
+  .bg-orb.c { width: 400px; height: 400px; background: var(--cyan); top: 40%; left: 50%; animation-delay: -16s; }
+  @keyframes orbDrift {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50%      { transform: translate(60px, -40px) scale(1.1); }
+  }
+
+  .gate {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100;
+    padding: 24px;
+  }
+  .gate.hidden { display: none; }
+  .gate-card {
+    background: var(--surface);
+    border: 1px solid var(--border-glow);
+    border-radius: 20px;
+    padding: 40px;
+    width: min(420px, 100%);
+    text-align: center;
+    backdrop-filter: blur(20px);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 229, 255, 0.08);
+  }
+  .gate-stars {
+    color: var(--cyan);
+    font-size: 1.6rem;
+    margin-bottom: 14px;
+    text-shadow: 0 0 14px rgba(0, 229, 255, 0.5);
+  }
+  .gate-title {
+    font-size: 1.6rem; font-weight: 800;
+    color: var(--text-bright);
+    letter-spacing: -0.02em;
+    margin-bottom: 6px;
+  }
+  .gate-sub {
+    font-size: 0.9rem; color: var(--text-dim);
+    margin-bottom: 28px;
+    line-height: 1.5;
+  }
+  .pin-input {
+    width: 100%;
+    font-family: 'Inter', sans-serif;
+    font-size: 2rem;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: 0.6em;
+    text-indent: 0.6em;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--text-bright);
+    padding: 16px;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .pin-input:focus {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.15);
+  }
+  .pin-input.error {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(255, 68, 102, 0.15);
+    animation: shake 0.4s ease;
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-8px); }
+    40%, 80% { transform: translateX(8px); }
+  }
+  .pin-status {
+    margin-top: 14px;
+    font-size: 0.82rem;
+    color: var(--text-dim);
+    min-height: 18px;
+  }
+  .pin-status.error { color: var(--danger); font-weight: 600; }
+  .pin-status.working { color: var(--cyan); }
+  .gate-foot {
+    margin-top: 28px;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+  }
+
+  .shell {
+    position: fixed; inset: 0;
+    display: none;
+    z-index: 1;
+  }
+  .shell.visible { display: block; }
+  .frame {
+    position: absolute; inset: 0;
+    border: none;
+    width: 100%; height: 100%;
+    background: var(--bg);
+  }
+
+  .lock-btn {
+    position: fixed; top: 12px; right: 12px;
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(2, 10, 24, 0.6);
+    backdrop-filter: blur(10px);
+    color: var(--text-dim);
+    cursor: pointer;
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 10;
+    transition: all 0.18s ease;
+  }
+  .shell.visible .lock-btn { display: flex; }
+  .lock-btn:hover {
+    color: var(--text-bright);
+    border-color: var(--border-glow);
+  }
+  .lock-btn svg {
+    width: 16px; height: 16px;
+    fill: none; stroke: currentColor;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  }
+
+  .loading {
+    position: fixed; inset: 0;
+    display: none;
+    align-items: center; justify-content: center;
+    flex-direction: column;
+    background: rgba(2, 10, 24, 0.85);
+    backdrop-filter: blur(8px);
+    z-index: 50;
+    color: var(--text);
+  }
+  .loading.visible { display: flex; }
+  .spinner {
+    width: 48px; height: 48px;
+    border: 3px solid var(--border);
+    border-top-color: var(--cyan);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+    margin-bottom: 18px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+<div class="bg-orb a"></div>
+<div class="bg-orb b"></div>
+<div class="bg-orb c"></div>
+
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <div class="gate-stars">📡</div>
+    <div class="gate-title">AICRFID · Demo Reader</div>
+    <div class="gate-sub">Private preview for Nadeem<br>Enter access code to continue.</div>
+    <input
+      type="password"
+      inputmode="numeric"
+      pattern="[0-9]*"
+      maxlength="8"
+      autocomplete="off"
+      class="pin-input"
+      id="pinInput"
+      aria-label="Access code"
+      placeholder="••••"
+    >
+    <div class="pin-status" id="pinStatus"></div>
+    <div class="gate-foot">Tyndall × NCI · IDEATE Ireland 2026</div>
+  </div>
+</div>
+
+<div class="loading" id="loading">
+  <div class="spinner"></div>
+  <div>Decrypting…</div>
+</div>
+
+<div class="shell" id="shell">
+  <button class="lock-btn" id="lockBtn" title="Lock" aria-label="Lock">
+    <svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+  </button>
+  <iframe class="frame" id="frame" title="Slides"></iframe>
+</div>
+
+<script>
+(function () {
+  const PAYLOADS = /*__PAYLOADS__*/;
+
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function deriveKey(pin, salt) {
+    const baseKey = await crypto.subtle.importKey(
+      'raw', enc.encode(pin), 'PBKDF2', false, ['deriveKey']
+    );
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: 200000, hash: 'SHA-256' },
+      baseKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt']
+    );
+  }
+
+  async function decryptPayload(p, pin) {
+    const salt = b64ToBytes(p.salt);
+    const iv = b64ToBytes(p.iv);
+    const ct = b64ToBytes(p.ct);
+    const key = await deriveKey(pin, salt);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+    return dec.decode(plain);
+  }
+
+  const gate = document.getElementById('gate');
+  const pinInput = document.getElementById('pinInput');
+  const pinStatus = document.getElementById('pinStatus');
+  const shell = document.getElementById('shell');
+  const frame = document.getElementById('frame');
+
+  let blobUrl = null;
+
+  async function tryUnlock() {
+    const pin = pinInput.value.trim();
+    if (!pin) return;
+    pinStatus.classList.remove('error');
+    pinStatus.classList.add('working');
+    pinStatus.textContent = 'Verifying…';
+    pinInput.classList.remove('error');
+    pinInput.disabled = true;
+
+    try {
+      const p = PAYLOADS.slides;
+      const html = await decryptPayload(p, pin);
+      const blob = new Blob([html], { type: 'text/html' });
+      blobUrl = URL.createObjectURL(blob);
+      frame.src = blobUrl;
+      gate.classList.add('hidden');
+      shell.classList.add('visible');
+    } catch (e) {
+      pinInput.disabled = false;
+      pinInput.classList.add('error');
+      pinStatus.classList.remove('working');
+      pinStatus.classList.add('error');
+      pinStatus.textContent = 'Invalid access code.';
+      pinInput.value = '';
+      pinInput.focus();
+    }
+  }
+
+  pinInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') tryUnlock();
+  });
+  pinInput.addEventListener('input', () => {
+    pinInput.classList.remove('error');
+    pinStatus.textContent = '';
+    pinStatus.className = 'pin-status';
+    if (pinInput.value.length === 4) tryUnlock();
+  });
+
+  document.getElementById('lockBtn').addEventListener('click', () => {
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    blobUrl = null;
+    frame.src = 'about:blank';
+    shell.classList.remove('visible');
+    gate.classList.remove('hidden');
+    pinInput.value = '';
+    pinInput.disabled = false;
+    pinInput.focus();
+  });
+
+  pinInput.focus();
+})();
+</script>
+
+</body>
+</html>
